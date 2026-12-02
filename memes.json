@@ -1,0 +1,9 @@
+{
+  "carpeta": "C:\\Users\\Diego\\Desktop\\bot imagenes twich\\memes",
+  "memes": {
+    "ardilla":         { "archivo": "ardilla.mp4" },
+    "absolute_cinema": { "archivo": "absolute_cinema.mp4" },
+    "gato_pensando":   { "archivo": "gato_pensando.jpg", "duracion": 3 },
+    "desvanecerse":    { "archivo": "desvanecerse.mp4" }
+  }
+}

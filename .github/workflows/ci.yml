@@ -1,0 +1,26 @@
+# Integración continua de MemePose
+# En cada push o pull request:
+#  1. Instala dependencias exactas (package-lock.json)
+#  2. Valida la sintaxis de todos los scripts de la página
+#  3. Re-evalúa el modelo de poses (modelo_poses.json) y FALLA si la precisión baja del 90 %
+name: CI MemePose
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  validar-modelo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Instalar dependencias
+        run: npm ci
+      - name: Validar sintaxis de la página
+        run: for f in app.js classifier.js trainer.js obs.js scripts/evaluar_modelo.js; do node --check "$f"; done
+      - name: Evaluar modelo de poses (umbral 90 %)
+        run: npm test

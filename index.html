@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MemePose – Detector de poses para OBS</title>
+  <style>
+    :root { --bg:#0f1115; --panel:#181b22; --txt:#e8eaf0; --muted:#8a90a0; --acc:#4ade80; --warn:#f59e0b; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--txt); }
+    header { padding:12px 16px; border-bottom:1px solid #262a33; display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+    header h1 { font-size:18px; margin:0; }
+    main { display:grid; grid-template-columns: minmax(0,1fr) 320px; gap:16px; padding:16px; }
+    @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+    .stage { position:relative; background:#000; border-radius:8px; overflow:hidden; aspect-ratio:16/9; }
+    .stage video, .stage canvas { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; transform:scaleX(-1); }
+    .panel { background:var(--panel); border-radius:8px; padding:14px; display:flex; flex-direction:column; gap:12px; }
+    label { font-size:13px; color:var(--muted); display:block; margin-bottom:4px; }
+    select, button { width:100%; padding:8px; border-radius:6px; border:1px solid #333a46; background:#0f1115; color:var(--txt); font-size:14px; }
+    button { cursor:pointer; background:#1f6f43; border-color:#1f6f43; }
+    button:disabled { opacity:.5; cursor:default; }
+    .stat { display:flex; justify-content:space-between; font-size:14px; }
+    .stat b { font-variant-numeric: tabular-nums; }
+    #status { font-size:13px; color:var(--warn); min-height:1.2em; }
+    h2 { font-size:14px; margin:8px 0 0; color:var(--acc); text-transform:uppercase; letter-spacing:.05em; }
+    hr { border:0; border-top:1px solid #262a33; margin:4px 0; width:100%; }
+    input[type=text], input[type=password] { width:100%; padding:8px; border-radius:6px; border:1px solid #333a46; background:#0f1115; color:var(--txt); }
+    input[type=range] { width:100%; }
+    .row { display:flex; gap:6px; }
+    .row > * { flex:1; }
+    .row > button { flex:0 0 auto; width:auto; }
+    .cls { display:grid; grid-template-columns: 1fr auto auto auto auto; gap:6px; align-items:center; font-size:13px; }
+    .cls button { width:auto; padding:5px 8px; font-size:12px; }
+    .cls-count { color:var(--muted); font-variant-numeric: tabular-nums; min-width:2.5em; text-align:right; }
+    .cls small { color:var(--muted); }
+    button.sec { background:#262a33; border-color:#333a46; }
+    .bar { height:8px; background:#262a33; border-radius:4px; overflow:hidden; }
+    .bar > div { height:100%; width:0; background:var(--acc); transition: width .08s linear; }
+    .bar.hold > div { background:var(--warn); }
+    #predLabel { font-size:20px; font-weight:700; }
+    #recInfo { font-size:13px; color:var(--warn); min-height:1.2em; }
+    .file-btn { display:inline-block; text-align:center; padding:8px; border-radius:6px; background:#262a33; border:1px solid #333a46; cursor:pointer; font-size:14px; color:var(--txt); }
+    #flash { position:absolute; left:50%; top:12%; transform:translateX(-50%); font-size:36px; font-weight:800; background:rgba(0,0,0,.6); padding:8px 20px; border-radius:10px; opacity:0; pointer-events:none; }
+    #flash.show { animation: flash 1.6s ease-out; }
+    @keyframes flash { 0% { opacity:0; transform:translateX(-50%) scale(.8);} 15% { opacity:1; transform:translateX(-50%) scale(1.05);} 80% {opacity:1;} 100% { opacity:0; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>MemePose · Detector de poses de mano para OBS</h1>
+    <span id="status">Cargando…</span>
+  </header>
+
+  <main>
+    <div class="stage">
+      <video id="video" playsinline muted></video>
+      <canvas id="overlay"></canvas>
+      <div id="flash"></div>
+    </div>
+
+    <aside class="panel">
+      <div>
+        <label for="cameraSelect">Cámara (en stream: "OBS Virtual Camera")</label>
+        <select id="cameraSelect"></select>
+      </div>
+      <div>
+        <label for="modelType">Variante del modelo</label>
+        <select id="modelType">
+          <option value="full">full (más preciso)</option>
+          <option value="lite">lite (más rápido)</option>
+        </select>
+      </div>
+      <button id="startBtn">Iniciar detección</button>
+
+      <div class="stat"><span>FPS</span><b id="fps">–</b></div>
+      <div class="stat"><span>Inferencia</span><b id="latency">–</b></div>
+      <div class="stat"><span>Manos detectadas</span><b id="handCount">–</b></div>
+      <div class="stat"><span>Mano</span><b id="handedness">–</b></div>
+
+      <hr>
+      <h2>Predicción</h2>
+      <div id="predLabel">–</div>
+      <label>Confianza</label>
+      <div class="bar"><div id="confBar"></div></div>
+      <label>Pose sostenida</label>
+      <div class="bar hold"><div id="holdBar"></div></div>
+      <div class="stat"><span>Último meme</span><b id="lastTrigger">–</b></div>
+
+      <hr>
+      <h2>Entrenamiento</h2>
+      <div class="row">
+        <input type="text" id="newMemeName" placeholder="nombre del meme (ej: ardilla)">
+        <button id="addMemeBtn">Agregar</button>
+      </div>
+      <div id="classList"></div>
+      <div id="recInfo"></div>
+      <div class="row">
+        <button id="exportBtn" class="sec">Exportar modelo</button>
+        <label class="file-btn">Importar<input type="file" id="importInput" accept=".json" hidden></label>
+      </div>
+
+      <hr>
+      <h2>OBS</h2>
+      <div>
+        <label for="obsUrl">Servidor WebSocket</label>
+        <input type="text" id="obsUrl" value="ws://127.0.0.1:4455">
+      </div>
+      <div>
+        <label for="obsPass">Contraseña (no se guarda)</label>
+        <input type="password" id="obsPass" autocomplete="off">
+      </div>
+      <div>
+        <label for="obsFolder">Carpeta de memes (ruta absoluta)</label>
+        <input type="text" id="obsFolder">
+      </div>
+      <button id="obsConnectBtn">Conectar a OBS</button>
+      <div id="obsStatus" style="font-size:13px;color:var(--warn)">Desconectado</div>
+
+      <hr>
+      <h2>Ajustes de disparo</h2>
+      <div>
+        <label>Confianza mínima: <b id="confVal"></b></label>
+        <input type="range" id="confThreshold" min="0.4" max="1" step="0.2" value="0.8">
+      </div>
+      <div>
+        <label>Mantener pose: <b id="holdVal"></b></label>
+        <input type="range" id="holdMs" min="100" max="2000" step="100" value="500">
+      </div>
+      <div>
+        <label>Cooldown entre memes: <b id="coolVal"></b></label>
+        <input type="range" id="cooldownS" min="1" max="30" step="1" value="5">
+      </div>
+    </aside>
+  </main>
+
+  <!-- Librerías servidas localmente (modo local, sin CDN) -->
+  <script src="node_modules/@tensorflow/tfjs-core/dist/tf-core.min.js"></script>
+  <script src="node_modules/@tensorflow/tfjs-converter/dist/tf-converter.min.js"></script>
+  <script src="node_modules/@tensorflow/tfjs-backend-webgl/dist/tf-backend-webgl.min.js"></script>
+  <script src="node_modules/@mediapipe/hands/hands.js"></script>
+  <script src="node_modules/@tensorflow-models/hand-pose-detection/dist/hand-pose-detection.min.js"></script>
+  <script src="app.js"></script>
+  <script src="classifier.js"></script>
+  <script src="trainer.js"></script>
+  <script src="node_modules/obs-websocket-js/dist/obs-ws.global.js"></script>
+  <script src="obs.js"></script>
+</body>
+</html>

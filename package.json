@@ -1,0 +1,23 @@
+{
+  "name": "memepose",
+  "version": "1.0.0",
+  "description": "Detector de poses de mano (hand-pose-detection) que dispara memes en OBS",
+  "main": "index.js",
+  "scripts": {
+    "test": "node scripts/evaluar_modelo.js",
+    "start": "python -m http.server 8080",
+    "stream": "iniciar_memepose.bat"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@mediapipe/hands": "0.4.1675469240",
+    "@tensorflow-models/hand-pose-detection": "2.0.1",
+    "@tensorflow/tfjs-backend-webgl": "4.22.0",
+    "@tensorflow/tfjs-converter": "4.22.0",
+    "@tensorflow/tfjs-core": "4.22.0",
+    "obs-websocket-js": "5.0.8"
+  }
+}
